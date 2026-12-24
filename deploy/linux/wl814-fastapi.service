@@ -1,0 +1,24 @@
+[Unit]
+Description=WL814 FastAPI demo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=wl814-fastapi
+Group=wl814-fastapi
+WorkingDirectory=/opt/wl814-fastapi/current
+EnvironmentFile=/opt/wl814-fastapi/current/release.env
+ExecStart=/opt/wl814-fastapi/current/.venv/bin/python -m uvicorn wl814_fastapi_demo.main:app --host 0.0.0.0 --port 8140
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/wl814-fastapi
+
+[Install]
+WantedBy=multi-user.target

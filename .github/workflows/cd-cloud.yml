@@ -1,0 +1,23 @@
+name: FastAPI CD - Cloud Linux
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-cloud:
+    name: Deploy to cloud Linux (self-hosted)
+    runs-on: [self-hosted, linux, cicd-cloud]
+    env:
+      APP_COMMIT: ${{ github.sha }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Deploy to cloud port 8140
+        shell: bash
+        run: python3 scripts/deploy_github_linux.py

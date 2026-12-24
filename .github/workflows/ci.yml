@@ -1,0 +1,44 @@
+name: FastAPI CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    name: Test and build (GitHub hosted)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ci.lock
+          python -m pip install --no-deps --no-build-isolation -e .
+
+      - name: Verify dependency consistency
+        run: python -m pip check
+
+      - name: Run API tests
+        run: python -m pytest -q
+
+      - name: Build wheel and source distribution
+        run: python -m build --no-isolation
+
+      - name: Install wheel and run HTTP smoke test
+        run: |
+          python -m pip install --force-reinstall --no-deps dist/*.whl
+          python scripts/smoke_test.py

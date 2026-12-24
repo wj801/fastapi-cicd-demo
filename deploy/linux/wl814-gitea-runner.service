@@ -1,0 +1,19 @@
+[Unit]
+Description=WL814 repository cloud deployment runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wl814-fastapi
+Group=wl814-fastapi
+WorkingDirectory=/var/lib/wl814-fastapi/runner
+Environment=HOME=/var/lib/wl814-fastapi
+ExecStart=/usr/local/lib/wl814-fastapi/bin/gitea-runner --config /var/lib/wl814-fastapi/runner/config.yaml daemon
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

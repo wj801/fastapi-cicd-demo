@@ -1,0 +1,15 @@
+[Unit]
+Description=FastAPI GitHub Actions CD Demo
+After=network.target
+
+[Service]
+Type=simple
+User=wl814-fastapi
+WorkingDirectory=/opt/fastapi-github-cd/current
+EnvironmentFile=/opt/fastapi-github-cd/current/release.env
+ExecStart=/opt/fastapi-github-cd/current/.venv/bin/python -m uvicorn wl814_fastapi_demo.main:app --host 127.0.0.1 --port 8140
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+name: FastAPI CD - Local Windows
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-local:
+    name: Deploy to local Windows (self-hosted)
+    runs-on: [self-hosted, windows, cicd-local]
+    env:
+      APP_COMMIT: ${{ github.sha }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Deploy to 127.0.0.1:8140
+        shell: pwsh
+        run: python scripts/deploy_github_windows.py
