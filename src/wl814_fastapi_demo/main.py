@@ -18,7 +18,7 @@ class AddRequest(BaseModel):
 @app.get("/")
 def index() -> dict[str, str]:
     return {
-        "message": "你好，Jeremy！这是通过 Gitea CI/CD 自动部署的新版本。",
+        "message": "你好，WJ801！这是通过 GitHub Actions + Docker 自动部署的新版本。",
         "docs": "/docs",
     }
 

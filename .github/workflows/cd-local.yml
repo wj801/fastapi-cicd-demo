@@ -18,6 +18,13 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Deploy to 127.0.0.1:8140
+      - name: Deploy container to 127.0.0.1:8140
         shell: powershell
-        run: python scripts/deploy_github_windows.py
+        env:
+          APP_COMMIT: ${{ github.sha }}
+        run: |
+          docker compose build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          docker compose up -d --force-recreate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/wait_health.py
