@@ -1,9 +1,11 @@
 """GitHub Actions Windows CD: build an isolated release and switch the local scheduled task."""
 
+import ctypes
 import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -13,10 +15,9 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from windows_tasks import export_task, register_task, start_task, stop_task, task_xml
-
-TASK_NAME = "FastApiGitHubCD"
 PORT = 8140
+CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+STILL_ACTIVE = 259
 
 
 def read_json(url: str, timeout: float = 1.5) -> dict:
@@ -57,41 +58,73 @@ def wait_health(commit: str, port: int = PORT, timeout: float = 30) -> None:
     raise RuntimeError(f"Service did not become healthy for commit {commit}")
 
 
-def activate_release(root: Path, release: Path, config: dict, user_sid: str) -> None:
-    previous_task = export_task(TASK_NAME)
+def pid_alive(pid: int) -> bool:
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(0x1000, False, pid)
+    if not handle:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return code.value == STILL_ACTIVE
+        return False
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def terminate_pid(pid: int, timeout: float = 8) -> None:
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not pid_alive(pid):
+            return
+        time.sleep(0.2)
+
+
+def start_release(release: Path) -> subprocess.Popen:
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    command = [str(release / ".venv" / "Scripts" / "pythonw.exe"), str(release / "serve_windows.py")]
+    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    try:
+        return subprocess.Popen(
+            command, cwd=release, env=env, creationflags=flags | CREATE_BREAKAWAY_FROM_JOB,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
+        )
+    except OSError:
+        return subprocess.Popen(
+            command, cwd=release, env=env, creationflags=flags,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
+        )
+
+
+def activate_release(root: Path, release: Path, config: dict) -> None:
     state_file = root / "current.json"
     previous = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else None
-    xml_path = release / "task.xml"
-    xml_path.write_bytes(
-        task_xml(
-            release / ".venv" / "Scripts" / "pythonw.exe",
-            f'"{release / "serve_windows.py"}"',
-            release,
-            user_sid,
-        )
-    )
-    backup = release / "previous-task.xml"
-    if previous_task:
-        backup.write_bytes(previous_task)
     try:
-        if previous_task:
-            stop_task(TASK_NAME)
+        if previous and previous.get("pid"):
+            terminate_pid(previous["pid"])
         wait_port_free()
-        register_task(TASK_NAME, xml_path)
-        start_task(TASK_NAME)
+        process = start_release(release)
+        config["pid"] = process.pid
+        (release / "service.pid").write_text(str(process.pid), encoding="utf-8")
         wait_health(config["commit"])
         pending = root / "current.pending.json"
         pending.write_text(json.dumps(config, indent=2), encoding="utf-8")
         pending.replace(state_file)
     except Exception:
-        stop_task(TASK_NAME)
-        if previous_task:
+        if config.get("pid"):
+            terminate_pid(config["pid"])
+        if previous and previous.get("release"):
             wait_port_free()
-            register_task(TASK_NAME, backup)
-            start_task(TASK_NAME)
-            if previous:
-                wait_health(previous["commit"])
-            print("Restored the previous scheduled service after deployment failure", flush=True)
+            old_release = Path(previous["release"])
+            process = start_release(old_release)
+            previous["pid"] = process.pid
+            wait_health(previous["commit"])
+            print("Restored the previous local service after deployment failure", flush=True)
         raise
 
 
@@ -141,8 +174,8 @@ def main() -> None:
         "deployed_at": datetime.now(timezone.utc).isoformat(),
     }
     (release / "release.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
-    activate_release(root, release, config, current_user_sid())
-    print(f"Deployed {commit} to {config['url']} (Scheduled Task: {TASK_NAME})", flush=True)
+    activate_release(root, release, config)
+    print(f"Deployed {commit} to {config['url']} (PID: {config['pid']})", flush=True)
 
 
 if __name__ == "__main__":
