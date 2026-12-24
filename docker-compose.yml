@@ -2,7 +2,6 @@ services:
   api:
     build: .
     image: ghcr.io/wj801/fastapi-cicd-demo:latest
-    container_name: fastapi-github-cd
     ports:
       - "8140:8000"
     volumes:
